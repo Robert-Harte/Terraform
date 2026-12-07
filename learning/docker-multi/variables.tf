@@ -1,5 +1,5 @@
-variable "backend_count" {
-  description = "Number of backend containers to create"
-  type        = number
-  default     = 3
+variable "backend_names" {
+  description = "Set of names for the backend containers"
+  type        = set(string)
+  default     = ["alpha", "bravo", "charlie"]
 }
