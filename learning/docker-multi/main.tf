@@ -10,9 +10,11 @@ resource "docker_image" "whoami" {
 }
 
 resource "docker_container" "whoami" {
-  name  = "whoami"
+  name  = "whoami-${count.index}"
   image = docker_image.whoami.image_id
   networks_advanced {
     name = docker_network.network.name
   }
+
+  count = var.backend_count
 }
