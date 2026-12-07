@@ -1,2 +1,3 @@
 A repo for my docker containers. This is just a test repo which I am using whilst learning terraform.
 
+Docker is the first step I am using to learn terraform, as I can run this all locally without a cloud provider. Docker is probably the simplest to use as well, as other things like kubernetes and cloud require additional setup and configuration (or in the case of cloud providers, a subscription and cost).
