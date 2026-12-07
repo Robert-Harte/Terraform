@@ -11,10 +11,18 @@ resource "docker_image" "whoami" {
 
 resource "docker_container" "whoami" {
   for_each = var.backend_names
-  name     = each.key
+  name     = "${local.project}-${each.key}"
   image    = docker_image.whoami.image_id
   networks_advanced {
     name = docker_network.network.name
+  }
+
+  dynamic "labels" {
+    for_each = local.common_labels
+    content {
+      label = labels.key
+      value = labels.value
+    }
   }
 
 }
