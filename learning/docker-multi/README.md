@@ -152,14 +152,60 @@ configuration to avoid repeating yourself.
 
 ## Step 6: The nginx proxy, a volume and a config file
 
-1. Add a `docker_volume` for nginx logs and mount it into the nginx container at
-   `/var/log/nginx` using a `volumes` block.
-2. Create a template file `nginx.conf.tftpl` with an `upstream` block that lists the backends.
-   Render it with `templatefile()`, passing in the backend container names.
-   *(Hint: inside the template, use a `%{ for name in backends ~}` loop.)*
-3. Put the rendered config into the nginx container at `/etc/nginx/conf.d/default.conf`
-   using an `upload` block (`content = templatefile(...)`).
-4. Join nginx to `app-net` and publish port 80 → a variable `proxy_port` (default `8000`).
+This step adds a **new, separate** container: a single nginx proxy that sits in front of the
+whoami backends. Leave `docker_container.whoami` as it is. Everything below goes in **new**
+resources. Do the parts in order, and run `plan` / `apply` after each one.
+
+### 6a: Create the nginx image and container
+
+- Add a `docker_image` resource for `nginx:latest`.
+- Add a **new** `docker_container` resource (e.g. `docker_container.proxy`). It's **one**
+  container, so it has no `for_each`.
+- Name it using `local.project` (e.g. `docker-multi-proxy`) and give it the same labels as the
+  backends. *(Hint: you can reuse the exact `dynamic "labels"` block.)*
+
+**Check:** `docker ps` shows the proxy container running alongside the 3 backends.
+
+### 6b: Network and port
+
+In the **proxy** container:
+
+- Join it to the same network as the backends (`networks_advanced`, like the whoami containers).
+- Add a variable `proxy_port` (type `number`, default `8000`).
+- Add a `ports` block that publishes container port `80` on host port `var.proxy_port`.
+
+**Check:** open http://localhost:8000. You should see the default **"Welcome to nginx!"** page.
+nginx is reachable, but it isn't proxying to the backends yet.
+
+### 6c: Logs volume
+
+- Add a `docker_volume` for the nginx logs. Name it after what it holds, using `local.project`
+  (e.g. `docker-multi-proxy-logs`).
+- In the **proxy** container, add a `volumes` block that mounts that volume at
+  `/var/log/nginx`.
+- If you added a `volumes` block to `docker_container.whoami` earlier, remove it. The
+  backends don't need the volume.
+
+**Check:**
+- `docker volume ls` shows the logs volume.
+- `docker inspect docker-multi-proxy --format '{{json .Mounts}}'` shows it mounted at
+  `/var/log/nginx`.
+
+> The official nginx image sends its logs to the container's output (`docker logs`) through
+> symlinks in `/var/log/nginx`, so the volume may look empty. Run
+> `docker exec docker-multi-proxy ls -l /var/log/nginx` to see why. The Terraform part still
+> works, and the point here is learning the `docker_volume` → `volumes` reference.
+
+### 6d: The config template
+
+1. Create `nginx.conf.tftpl` (shape below) with an `upstream` block that lists the backends.
+2. In the proxy container, render it with `templatefile()` and upload it to
+   `/etc/nginx/conf.d/default.conf` using an `upload` block (`content = templatefile(...)`).
+3. Pass the **real backend container names** into the template (`docker-multi-alpha`, not
+   `alpha`). *(Hint: build the list with a `for` expression over `docker_container.whoami`
+   rather than over `var.backend_names`. Step 6's **Concept** explains why that matters.)*
+4. Inside the template, loop over the names. *(Hint: `%{ for name in backends ~}` …
+   `%{ endfor ~}`.)*
 
 Minimal `nginx.conf.tftpl` shape (fill in the loop yourself):
 
@@ -177,11 +223,15 @@ server {
 ```
 
 **Check:**
+- Run `terraform plan` before applying. Changing an `upload` replaces the proxy container.
 - Run `curl localhost:8000` several times. The `Hostname:` line should change between backends.
-- `docker volume ls` shows the logs volume.
+- If you get a `502 Bad Gateway`, the names in the rendered config don't match the real
+  container names. Run `docker exec docker-multi-proxy cat /etc/nginx/conf.d/default.conf`
+  to see what was uploaded.
 
-**Concept:** nginx depends on the backends *through* the template, so Terraform still orders it
-correctly. Ask yourself why, and confirm it in `terraform graph`.
+**Concept:** nginx depends on the backends *through* the template. If the names come from
+`docker_container.whoami`, Terraform knows to create the backends first. If they come from
+`var.backend_names`, it doesn't. Confirm it in `terraform graph`.
 
 ---
 
