@@ -9,7 +9,7 @@ resource "docker_image" "whoami" {
   name = "traefik/whoami:latest"
 }
 
-resource "docker_container" "whoami" {
+resource "docker_container" "backend" {
   for_each = var.backend_names
   name     = "${local.project}-${each.key}"
   image    = docker_image.whoami.image_id
@@ -24,8 +24,13 @@ resource "docker_container" "whoami" {
       value = labels.value
     }
   }
-}
 
+
+}
+moved {
+  from = docker_container.whoami
+  to   = docker_container.backend
+}
 
 #################### nginx section #############################
 
@@ -66,8 +71,16 @@ resource "docker_container" "nginx" {
   upload {
     file = "/etc/nginx/conf.d/default.conf"
     content = templatefile("nginx.conf.tftpl", {
-      backends = [for c in docker_container.whoami : c.name]
+      backends = [for c in docker_container.backend : c.name]
     })
   }
+}
 
+resource "docker_container" "imported" {
+  name  = "imported"
+  image = docker_image.nginx.name
+
+  lifecycle {
+    ignore_changes = [env]
+  }
 }

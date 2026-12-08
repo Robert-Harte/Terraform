@@ -5,7 +5,7 @@ output "proxy_url" {
 
 output "backend_names" {
   description = "List of the backends"
-  value       = [for d in docker_container.whoami : d.name]
+  value       = [for d in docker_container.backend : d.name]
 }
 
 output "network_id" {
