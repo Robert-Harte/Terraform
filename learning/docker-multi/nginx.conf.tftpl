@@ -1,0 +1,12 @@
+upstream backends {
+%{ for name in backends ~}
+    server ${name}:80;
+%{ endfor ~}
+}
+
+server {
+    listen 80;
+    location / {
+        proxy_pass http://backends;
+    }
+}
