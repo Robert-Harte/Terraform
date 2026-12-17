@@ -3,8 +3,8 @@
 **Goal:** see how Terraform compares the desired state with the real world, what happens when someone
 changes things outside Terraform, and how `fmt` and `validate` keep code clean.
 
-**Objectives practised:** 1 (declarative, desired state), 2 (state, Terraform Core comparing
-configuration with real resources), plus the HCL style guide.
+**Objectives practised:** 1b (declarative, desired state), 2d (state), 3c (validate), 3g (formatting),
+6d (drift).
 
 ## Task
 
@@ -20,7 +20,8 @@ configuration with real resources), plus the HCL style guide.
 4. Apply step 3, then delete the container behind Terraform's back: `docker rm -f lab3-nginx`.
 5. Run `terraform plan`. What does Terraform want to do, and why?
 6. Run `terraform apply` to bring reality back to the desired state.
-7. Run `terraform plan -refresh-only` and read what it reports.
+7. Delete the container again (`docker rm -f lab3-nginx`). This time run `terraform plan -refresh-only`
+   and compare its output with step 5. Then `terraform apply` to recreate it.
 
 ### Part C – Code quality
 
@@ -50,8 +51,9 @@ configuration with real resources), plus the HCL style guide.
   configuration can't be changed. Read the plan's `# forces replacement` markers.
 - **Step 5:** Terraform refreshes state against Docker, sees the container is gone, and plans to create
   it again to match the configuration. This is drift being corrected.
-- **Step 7:** `-refresh-only` shows how the real world differs from state *without* proposing changes
-  to the infrastructure. It is used to accept out-of-band changes into state.
+- **Step 7:** `-refresh-only` reports that the container was deleted and proposes only to update the
+  state to match. It never creates or changes infrastructure. `apply -refresh-only` is how you accept
+  out-of-band changes into state.
 
 **Answers**
 

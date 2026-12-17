@@ -2,7 +2,7 @@
 
 **Goal:** make Lab 1 reusable with input variables, connect two containers on a Docker network, and print useful values as outputs.
 
-**Objectives practised:** 2 (HCL blocks, resource addresses, references between blocks), plus a first look at variables and outputs.
+**Objectives practised:** 3d (reading plans), 4b (references between blocks), 4c (variables and outputs), 4f (implicit dependencies).
 
 ## Task
 
@@ -21,7 +21,11 @@
 6. Change the environment without editing any file:
    `terraform apply -var="environment=test" -var="web_port=8082"`. Read the plan carefully before typing `yes`.
 7. Run `terraform output` and `terraform output -raw web_url`.
-8. `terraform destroy` (pass the same `-var` values you last applied).
+8. Create `terraform.tfvars` that sets the same `environment` and `web_port` as step 6, then run
+   `terraform plan` with **no** `-var` flags. It should say `No changes`.
+9. Run `TF_VAR_web_port=8083 terraform plan`. Which value wins, the environment variable or
+   `terraform.tfvars`?
+10. `terraform destroy`. The `terraform.tfvars` values are used, so no `-var` is needed.
 
 ## Hints
 
@@ -39,7 +43,7 @@
 
 1. What is the full address of the network resource you wrote, and how do other blocks refer to it?
 2. Why did changing `environment` cause a replacement, not an in-place update?
-3. Where else could you set `environment` instead of `-var`? (Look up `terraform.tfvars`.)
+3. Where else could you set `environment` instead of `-var`, and in what order of precedence are they applied?
 
 <details>
 <summary>Solution</summary>
@@ -123,7 +127,9 @@ output "web_container_name" {
 1. `docker_network.lab`. Other blocks use its attributes, such as `docker_network.lab.id`.
 2. A container's or network's name can't be changed on an existing object, so the provider marks
    it as forcing replacement: destroy the old one, create a new one.
-3. In a `terraform.tfvars` file, a `*.auto.tfvars` file, a `-var-file` argument or a
-   `TF_VAR_environment` environment variable.
+3. In a `TF_VAR_environment` environment variable, a `terraform.tfvars` file, a `*.auto.tfvars` file
+   or a `-var-file` argument. From lowest to highest precedence: default → `TF_VAR_` environment
+   variables → `terraform.tfvars` → `terraform.tfvars.json` → `*.auto.tfvars` (alphabetical) →
+   `-var` and `-var-file` (in command-line order). So in step 9, `terraform.tfvars` wins over `TF_VAR_web_port`.
 
 </details>

@@ -2,7 +2,7 @@
 
 **Goal:** run an nginx web server in Docker using Terraform, and go through `init`, `plan`, `apply` and `destroy`.
 
-**Objectives practised:** 1 (codify infrastructure, declarative), 2 (providers, resources, state).
+**Objectives practised:** 1a–1b (IaC, declarative), 2a, 2b, 2d (providers and state), 3a, 3b, 3d–3f (the core workflow).
 
 ## Task
 
