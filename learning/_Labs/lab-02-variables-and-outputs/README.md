@@ -6,38 +6,39 @@
 
 ## Task
 
-1. Organise the code by function: `provider.tf`, `variables.tf`, `main.tf` and `outputs.tf`.
-2. In `variables.tf`, declare:
-   - `web_port` (number, default `8081`);
-   - `environment` (string, default `"dev"`).
-3. In `main.tf`:
-   - create a `docker_network` named `lab2-net-<environment>`;
-   - create an nginx container named `lab2-web-<environment>` on that network, published on `var.web_port`;
-   - create a second container from the `busybox` image, named `lab2-client-<environment>`, on the same
-     network, which runs `sleep 3600` so it stays up.
-4. In `outputs.tf`, output the web URL (`http://localhost:<port>`), the network name and the web container's name.
-5. `apply`, then test that the client can reach the web server over the network:
+1. Split the code into `provider.tf`, `variables.tf`, `main.tf` and `outputs.tf`.
+2. Declare two variables:
+   - `web_port`: a number, default `8081`;
+   - `environment`: a string, default `"dev"`.
+3. Create:
+   - a Docker network named `lab2-net-<environment>`;
+   - an nginx container named `lab2-web-<environment>`, on that network, published on `web_port`;
+   - a `busybox` container named `lab2-client-<environment>`, on the same network, that stays running
+     for an hour.
+4. Output the web URL (`http://localhost:<port>`), the network's name and the web container's name.
+5. Apply, then test that the client can reach the web server over the network:
    `docker exec lab2-client-dev wget -qO- http://lab2-web-dev`
-6. Change the environment without editing any file:
-   `terraform apply -var="environment=test" -var="web_port=8082"`. Read the plan carefully before typing `yes`.
-7. Run `terraform output` and `terraform output -raw web_url`.
-8. Create `terraform.tfvars` that sets the same `environment` and `web_port` as step 6, then run
-   `terraform plan` with **no** `-var` flags. It should say `No changes`.
-9. Run `TF_VAR_web_port=8083 terraform plan`. Which value wins, the environment variable or
-   `terraform.tfvars`?
-10. `terraform destroy`. The `terraform.tfvars` values are used, so no `-var` is needed.
+6. Without editing any file, apply again with `environment` set to `test` and `web_port` set to `8082`.
+   Read the plan before you confirm.
+7. Show all the outputs, then only the web URL as plain text.
+8. Put the step 6 values in a variable definitions file, and plan with no values on the command line.
+9. Set `web_port` to `8083` with an environment variable, and plan again. Which value is used?
+10. Destroy everything.
 
 ## Hints
 
-- Build names with string interpolation: `"lab2-web-${var.environment}"`.
-- Attach a container to a network with a nested `networks_advanced { name = docker_network.lab.id }` block.
-- The busybox container needs `command = ["sleep", "3600"]`.
+- Names can include a variable with string interpolation.
+- A container joins a custom network through a nested block. Look for "networks" in the
+  `docker_container` docs.
+- A busybox container exits straight away unless you give it a command to run.
+- Look up the `-var` flag, `terraform.tfvars` and the `TF_VAR_` prefix.
 
 ## Checks
 
 - The `wget` command in step 5 prints the nginx welcome HTML.
-- In step 6, the plan **replaces** resources instead of updating them in place. Find the `# forces replacement` markers.
-- `terraform output` lists all three outputs.
+- The plan in step 6 includes `# forces replacement` markers.
+- Step 7 lists all three outputs, then prints the URL with no quotes.
+- Step 8 reports `No changes`.
 
 ## Questions to answer
 

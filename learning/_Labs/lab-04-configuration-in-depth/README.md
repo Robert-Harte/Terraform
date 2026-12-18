@@ -8,26 +8,22 @@ postconditions and a check block.
 state), 3 (the full workflow, including saved plans), and **all of 4** (configuration).
 Lab 5 continues from this lab's code.
 
-| Sub-objective | Where in this lab |
+| Sub-objective | Part |
 |---|---|
-| 1a, 1b, 1c IaC and multi-provider workflows | Questions 1–2; four providers in one configuration |
-| 2a Install and version providers | `required_version`, `required_providers`, lock file, `init -upgrade` |
-| 2b, 2c How providers are used; multiple providers | Docker, Random, Vault and HTTP providers |
-| 2d State | Finding the secret in `terraform.tfstate` |
-| 3a–3g The workflow | `fmt`, `validate`, `plan -out`, `apply <planfile>`, `destroy` |
-| 4a `resource` vs `data` | `docker_registry_image`, `vault_kv_secret_v2` and `http` data sources |
-| 4b Cross-resource references | Images, network and password passed between resources |
-| 4c Variables and outputs | `terraform.tfvars`, map and sensitive outputs |
-| 4d Complex types | `map(object({...}))` with `optional()` |
-| 4e Expressions and functions | `for` expressions, `cidrsubnet`, `cidrhost`, `merge`, `concat`, `distinct`, `toset` |
-| 4f Dependencies | Implicit references, plus `depends_on` |
-| 4g Custom conditions | Variable `validation`, `precondition`, `postcondition`, `check` |
-| 4h Sensitive data and Vault | `sensitive`, `random_password`, Vault secret |
+| 1a–1c IaC and multi-provider workflows | A, questions 1–2 |
+| 2a–2c Providers and versions | A |
+| 2d State | E |
+| 3a–3g The workflow | E |
+| 4a `resource` vs `data` | C |
+| 4b References | C |
+| 4c Variables and outputs | B, D |
+| 4d Complex types | B |
+| 4e Expressions and functions | C, D |
+| 4f Dependencies | C |
+| 4g Custom conditions | B–D |
+| 4h Sensitive data and Vault | C–E |
 
 ## Setup: start a Vault dev server
-
-Vault runs **outside** this configuration, because Terraform must be able to reach a provider's
-endpoint before it plans anything. A provider shouldn't depend on a resource in the same configuration.
 
 ```bash
 docker run -d --name lab4-vault -p 8200:8200 -e VAULT_DEV_ROOT_TOKEN_ID=root hashicorp/vault:latest
@@ -40,107 +36,99 @@ export VAULT_ADDR=http://127.0.0.1:8200
 export VAULT_TOKEN=root
 ```
 
-Dev mode keeps everything in memory and uses a fixed root token. That's fine for a lab and never
-acceptable anywhere real. Leave `lab4-vault` running until you finish Lab 5.
+Dev mode is for labs only. Leave `lab4-vault` running until you finish Lab 5.
 
 ## Task
 
 ### Part A – Providers and versions
 
-1. Create `versions.tf` with:
-   - `required_version` of at least 1.12, which is the version the exam tests;
-   - four providers: `kreuzwerker/docker` `~> 4.0`, `hashicorp/random` `~> 3.6`,
-     `hashicorp/vault` `~> 5.0` and `hashicorp/http` `~> 3.4`.
-2. Create `providers.tf`: the Docker provider with the pinned host, and an **empty** `provider "vault" {}`.
-   It reads `VAULT_ADDR` and `VAULT_TOKEN` from the environment.
-3. Run `terraform init`. Open `.terraform.lock.hcl` and note the exact version chosen for each provider.
-   Then run `terraform providers`.
+1. Require Terraform 1.12 or newer, and four providers: `kreuzwerker/docker` 4.x, `hashicorp/random`
+   3.6 or newer within 3.x, `hashicorp/vault` 5.x and `hashicorp/http` 3.4 or newer within 3.x.
+2. Configure the Docker provider with the pinned host. Configure the Vault provider through the
+   `VAULT_ADDR` and `VAULT_TOKEN` environment variables only, with nothing in the code.
+3. Initialise. Find the exact version installed for each provider, and list the providers the
+   configuration needs.
 
 ### Part B – Variables with complex types
 
-4. In `variables.tf`, declare:
-   - `environment`: a string, default `"dev"`. **Validation:** it must be one of `dev`, `test` or `prod`.
-   - `network_cidr`: a string, default `"172.30.0.0/16"`. **Validation:** it must be a valid CIDR
-     (hint: `can()`).
-   - `apps`: a **map of objects** with `image` (string), `port` (number), and `env` (a map of strings,
-     **optional**, defaulting to `{}`). No default.
-5. Set `apps` in `terraform.tfvars`: two apps, `alpha` on port 8091 and `beta` on port 8092. Both use
-   `traefik/whoami:latest`, and `beta` sets `env = { WHOAMI_NAME = "beta" }`.
+4. Declare three variables:
+   - `environment`: a string, default `"dev"`, that only accepts `dev`, `test` or `prod`;
+   - `network_cidr`: a string, default `"172.30.0.0/16"`, that only accepts a valid CIDR range;
+   - `apps`: a map of apps. Each app has an `image` (string), a `port` (number) and an optional `env`
+     (a map of strings, empty if not set). No default.
+5. In a variable definitions file, set two apps: `alpha` on port 8091 and `beta` on port 8092. Both use
+   `traefik/whoami:latest`. `beta` sets the environment variable `WHOAMI_NAME` to `beta`.
 
 ### Part C – Locals, data sources and resources
 
-6. In `locals.tf`:
-   - `prefix`: `lab4-<environment>`.
-   - `subnet`: a /24 carved from `network_cidr` with `cidrsubnet()`.
-   - `common_labels`: a map with `project`, `environment` and `managed_by`.
-   - `images`: a **set** of every distinct image the apps use, plus `postgres:17-alpine`.
-7. In `data.tf`:
-   - a `docker_registry_image` data source for each image in `local.images`;
-   - a `vault_kv_secret_v2` data source that reads `secret/lab4`.
-8. In `main.tf`:
-   - a `docker_network` named `<prefix>-net`, with an `ipam_config` using your subnet. The gateway
-     is the subnet's first host address.
-   - a `docker_image` for each image. Use `pull_triggers` with the registry digest, so a new upstream
-     image is pulled automatically. Add a **postcondition** that the pulled `image_id` starts with `sha256:`.
-   - a `random_password` for the database (20 characters, no special characters).
-   - a `docker_container` `db` from `postgres:17-alpine`, with `POSTGRES_PASSWORD` set from the
-     random password, on the network, and with `common_labels` added by a `dynamic "labels"` block.
-   - a `docker_container` `app` with `for_each = var.apps`:
-     - **name:** `<prefix>-<app name>`;
-     - **ports:** container 80 to the app's `port`;
-     - **network:** the stack's network;
-     - **labels:** `common_labels` plus `app = <name>`;
-     - **env:** the app's `env` map turned into `KEY=value` strings, plus `API_KEY=<the Vault secret>`.
-9. The apps never reference the database, but they must start after it. Make that explicit.
-10. Add a **precondition** to the apps: every app must use a different host port.
+6. Define local values:
+   - `prefix`: `lab4-<environment>`;
+   - `subnet`: a /24 range carved from `network_cidr`;
+   - `common_labels`: `project`, `environment` and `managed_by`;
+   - `images`: every distinct image the apps use, plus `postgres:17-alpine`.
+7. Read, without managing:
+   - each image's digest from the Docker registry;
+   - the secret at `secret/lab4` in Vault.
+8. Create:
+   - a network named `<prefix>-net`, using your subnet, with the subnet's first host address as its gateway;
+   - an image resource for each image, which pulls again whenever the registry digest changes. Fail the
+     run if a pulled image's ID doesn't start with `sha256:`;
+   - a random 20-character database password with no special characters;
+   - a `db` container from `postgres:17-alpine`, on the network, labelled with `common_labels`, with
+     `POSTGRES_PASSWORD` set to the random password;
+   - an `app` container for each app, named `<prefix>-<app name>`, on the network, with container port
+     80 published on the app's port. Label it with `common_labels` plus `app = <app name>`. Give it the
+     app's `env` values plus `API_KEY` set to the Vault secret.
+9. The apps must start after the database, although nothing in them refers to it.
+10. Stop the run if two apps use the same host port.
 
 ### Part D – Outputs and a check
 
-11. In `outputs.tf`: `app_urls` (a map of app name to URL, built with a `for` expression),
-    `network_subnet`, and `db_password` marked **sensitive**.
-12. In `checks.tf`: a `check` block with a scoped `http` data source that calls the first app's URL.
-    It asserts that the status code is 200.
+11. Output a map of each app's name to its URL, the network's subnet, and the database password
+    (hidden in normal output).
+12. Add a check that calls the first app's URL and warns if it doesn't answer with HTTP 200.
 
 ### Part E – Run it
 
-13. `terraform fmt -check`, then `terraform validate`.
-14. Save the plan: `terraform plan -out=tfplan`. Then apply exactly that plan: `terraform apply tfplan`.
-    Notice that there's no confirmation prompt.
+13. Check the formatting, then validate.
+14. Save the plan to a file, then apply exactly that saved plan.
 15. Test it:
-    - `curl localhost:8091` and `curl localhost:8092`. The second one shows `Name: beta`.
+    - `curl localhost:8091` and `curl localhost:8092`
     - `docker inspect lab4-dev-alpha --format '{{.Config.Env}}'`
-16. Run `terraform output`, then `terraform output -raw db_password`.
-17. Search the state for the secret: `grep s3cr3t terraform.tfstate`. What do you find?
-18. Break things on purpose and read each error:
-    - `terraform plan -var environment=qa`
-    - give both apps port 8091 in `terraform.tfvars`, then `plan` (put it back afterwards)
-    - `docker stop lab4-dev-alpha`, then `plan`. Watch the check block's warning, then `apply`
-      to bring the app back.
-19. Run `terraform init -upgrade` and compare the lock file. Did anything change?
-20. `terraform destroy` (leave the `lab4-vault` container running for Lab 5).
+16. Show the outputs. Then print only the database password.
+17. Search `terraform.tfstate` for `s3cr3t`. What do you find?
+18. Break things on purpose and read each result:
+    - plan with `environment` set to `qa`;
+    - give both apps port 8091 and plan (put it back afterwards);
+    - stop `lab4-dev-alpha` with Docker and plan, then apply.
+19. Upgrade the providers as far as the constraints allow, and compare the lock file.
+20. Destroy everything. Leave the `lab4-vault` container running for Lab 5.
 
 ## Hints
 
-- Turning a map into `KEY=value` strings: `[for k, v in each.value.env : "${k}=${v}"]`, then join two
-  lists with `concat()`.
-- Unique ports: compare `length(distinct([...ports...]))` with `length(var.apps)`.
-- `pull_triggers` takes a list. Index the data source with the image name:
-  `data.docker_registry_image.this[each.value].sha256_digest`.
-- The Vault data source exposes the secret as a map: `.data["api_key"]`.
-- A **scoped data source inside a `check` block can't use `count` or `for_each`**. That's why the task
-  checks only the first app. `values(var.apps)[0]` gets it.
-- `init` will warn that the Vault data source is **deprecated** in favour of an *ephemeral* resource.
-  Keep the data source for this lab: an ephemeral value can't be put into a container's `env`. The
-  warning is part of the lesson, so see question 5.
+- Version constraints: look up the `~>` operator.
+- Variable rules: `validation` blocks, `contains()`, `can()` and `cidrhost()`.
+- Object types with optional attributes: `optional()`.
+- Subnets: `cidrsubnet()` and `cidrhost()`.
+- A set of distinct values: `toset()`, and joining lists with `concat()`.
+- Registry digests: a `docker_registry_image` data source, and the `pull_triggers` argument of `docker_image`.
+- Vault: the `vault_kv_secret_v2` data source.
+- Turning a map into `KEY=value` strings: a `for` expression.
+- Labels from a map: a `dynamic` block.
+- Run order without a reference: `depends_on`.
+- Stopping a run: `precondition` and `postcondition` in a `lifecycle` block. Warning only: a `check`
+  block, with the `http` data source.
+- A data source inside a `check` block can't use `count` or `for_each`.
+- Hidden outputs: `sensitive`. Saved plans: the `-out` option. Upgrades: `terraform init -upgrade`.
+- `init` warns that the Vault data source is deprecated. Keep it for this lab.
 
 ## Checks
 
-- The first plan adds **7** resources: the network, 2 images, the password, the database and 2 apps.
-- Step 14 applies without asking for confirmation.
-- `terraform output` shows `db_password = <sensitive>`, and `-raw` prints it.
-- The plan shows `env` as `(sensitive value)` because the Vault value is sensitive. But step 17 finds
-  the secret in plain text in the state.
-- Each step-18 error names the validation, precondition or check that caught it.
+- The first plan adds **7** resources.
+- Step 14 doesn't ask for confirmation.
+- `curl localhost:8092` shows `Name: beta`.
+- `terraform output` shows `db_password = <sensitive>`.
+- Each step-18 run names the rule that caught the problem.
 
 ## Questions to answer
 
@@ -157,6 +145,9 @@ acceptable anywhere real. Leave `lab4-vault` running until you finish Lab 5.
 
 <details>
 <summary>Solution</summary>
+
+**Why Vault runs outside this configuration:** Terraform must be able to reach a provider's endpoint
+before it plans anything, so a provider shouldn't depend on a resource in the same configuration.
 
 **versions.tf**
 

@@ -10,32 +10,39 @@ changes things outside Terraform, and how `fmt` and `validate` keep code clean.
 
 ### Part A – Desired state
 
-1. Copy your Lab 1 `provider.tf` and `main.tf` into this folder, change the container name to
-   `lab3-nginx` and the host port to `8083`. Run `terraform init` and apply.
-2. Run `terraform plan` again without changing anything. What does it say?
-3. Add an `env = ["LAB=3"]` argument to the container and run `plan`. Is it an update in place or a replacement?
+1. Copy your Lab 1 code into this folder. Change the container's name to `lab3-nginx` and its host
+   port to `8083`. Initialise and apply.
+2. Plan again without changing anything. What does it say?
+3. Give the container an environment variable `LAB=3` and plan. Is it an update in place or a replacement?
 
 ### Part B – Drift
 
-4. Apply step 3, then delete the container behind Terraform's back: `docker rm -f lab3-nginx`.
-5. Run `terraform plan`. What does Terraform want to do, and why?
-6. Run `terraform apply` to bring reality back to the desired state.
-7. Delete the container again (`docker rm -f lab3-nginx`). This time run `terraform plan -refresh-only`
-   and compare its output with step 5. Then `terraform apply` to recreate it.
+4. Apply step 3. Then delete the container using Docker, not Terraform.
+5. Plan. What does Terraform want to do, and why?
+6. Apply, to bring the real world back to the desired state.
+7. Delete the container with Docker again. This time run a **refresh-only** plan and compare it with
+   step 5. Then apply to recreate the container.
 
 ### Part C – Code quality
 
-8. Deliberately break the formatting: wrong indentation, misaligned `=` signs.
-9. Run `terraform fmt -check` and note the exit code (`echo $?`). Then run `terraform fmt` and look at the file again.
-10. Introduce an error, for example misspell `image` as `imge`, and run `terraform validate`. Fix it and validate again.
-11. `terraform destroy`.
+8. Break the formatting on purpose: wrong indentation, misaligned `=` signs.
+9. Check the formatting without changing any file, and note the command's exit code. Then fix the
+   formatting with Terraform and look at the file again.
+10. Misspell an argument name and validate. Fix it and validate again.
+11. Destroy everything.
+
+## Hints
+
+- Look up the `env` argument of `docker_container`.
+- `terraform plan` has a `-refresh-only` option.
+- `terraform fmt` has a `-check` option. `echo $?` prints the exit code of the last command.
 
 ## Checks
 
 - Step 2 reports `No changes. Your infrastructure matches the configuration.`
-- Step 5 plans to **create** the container again, because state says it should exist but Docker no longer has it.
-- `terraform fmt -check` exits non-zero on badly formatted code and `0` after `terraform fmt`.
-- `terraform validate` names the bad argument and the line.
+- Step 5 plans to create the container again.
+- The formatting check exits non-zero on badly formatted code, and `0` after formatting.
+- `terraform validate` names the bad argument and its line.
 
 ## Questions to answer
 
